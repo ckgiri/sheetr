@@ -108,12 +108,14 @@ export interface WriteOptions extends SheetOptions {
   sheetName?: string;
   /** Write dates using their UTC time instead of local time. Default false. */
   utc?: boolean;
-}
-
-export interface StreamOptions extends WriteOptions {
-  /** Compress the file with CompressionStream when the runtime supports "deflate-raw". Default true. */
+  /**
+   * Compress the file. Default true. `false` writes faster but the file is several times larger.
+   * xlsxStream compresses only when the runtime supports CompressionStream("deflate-raw").
+   */
   compress?: boolean;
 }
+
+export type StreamOptions = WriteOptions;
 
 export interface ReadOptions {
   /** Return dates as UTC instead of local time. Use the same setting you wrote with. Default false. */

@@ -6,14 +6,6 @@ import { partNames } from "./helpers";
 
 const enc = new TextEncoder();
 
-function canDeflateRaw(): boolean {
-  try {
-    new CompressionStream("deflate-raw" as CompressionFormat);
-    return true;
-  } catch {
-    return false;
-  }
-}
 const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
@@ -118,9 +110,9 @@ describe("readXlsx round trips", () => {
   it("reads files written with compression", async () => {
     const rows = Array.from({ length: 500 }, (_, i) => ({ id: i, name: `Name ${i}`, when: new Date(2024, 0, 1 + (i % 28)) }));
     const compressed = await toXlsxAsync(rows);
-    const stored = toXlsx(rows);
-    // Older runtimes without CompressionStream("deflate-raw") get an uncompressed file.
-    if (canDeflateRaw()) expect(compressed.length).toBeLessThan(stored.length / 3);
+    const stored = toXlsx(rows, { compress: false });
+    // CompressionStream where the runtime has "deflate-raw", otherwise sheetr's own compressor.
+    expect(compressed.length).toBeLessThan(stored.length / 3);
     const book = await readXlsx(compressed);
     expect(toObjects(book.sheets[0]!.rows)).toEqual(rows);
   });
@@ -233,7 +225,8 @@ describe("readXlsx errors", () => {
   });
 
   it("rejects a corrupted file", async () => {
-    const file = toXlsx([["hello world"]]);
+    // Stored (uncompressed), so the text can be found and changed in place.
+    const file = toXlsx([["hello world"]], { compress: false });
     const names = partNames(file);
     expect(names).toContain("xl/sharedStrings.xml");
     const broken = file.slice();

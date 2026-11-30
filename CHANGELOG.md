@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0
+
+Smaller files from `toXlsx`. Existing code keeps working; files are now compressed by default.
+
+- `toXlsx` compresses the file with a new built-in DEFLATE compressor, so the synchronous API makes small files too: a 50,000-row, 5-column sheet is about 1.7 MB instead of 12 MB.
+- New `compress` option for `toXlsx` and `toXlsxAsync`: `compress: false` writes uncompressed files, as `toXlsx` did before, which is faster for very large sheets.
+- `toXlsxAsync` now compresses on runtimes without `CompressionStream("deflate-raw")` (such as Node.js 18) too, using the built-in compressor.
+
 ## 1.1.0
 
 Styles, number formats, merged cells, filters, links and a streaming writer. Existing code keeps working: plain values and options behave as before.

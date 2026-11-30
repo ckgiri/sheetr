@@ -41,6 +41,7 @@ npm run build      # builds dist/
 | [src/read.ts](src/read.ts) | Reads workbooks: sheets, shared strings, styles, dates, merges and links |
 | [src/zip.ts](src/zip.ts) | ZIP writer (whole or streaming) and reader, CRC-32 |
 | [src/inflate.ts](src/inflate.ts) | DEFLATE decoder, used when the runtime has no `DecompressionStream` |
+| [src/deflate.ts](src/deflate.ts) | DEFLATE compressor (LZ77 and dynamic Huffman codes), used by `toXlsx` |
 | [src/xml.ts](src/xml.ts) | XML escaping and entity decoding |
 | [src/dates.ts](src/dates.ts) | Excel date serial numbers |
 | [src/types.ts](src/types.ts) | Types |

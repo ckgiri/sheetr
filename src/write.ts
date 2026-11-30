@@ -5,6 +5,7 @@ import { columnName, formatRange, MAX_COLS, MAX_ROWS, parseMerges, parseRange, t
 import { formattedWidth, KIND_DATE, KIND_DATETIME, KIND_GENERAL, StyleSheet } from "./styles";
 import type { CellStyle, ColumnSettings, Formula, SheetOptions, StyledCell, WorkbookInput, WriteOptions } from "./types";
 import { cleanXmlText, escapeCellText, escapeXml, stripControls } from "./xml";
+import { deflateRawSync } from "./deflate";
 import { deflateRaw, writeZip, type ZipInput } from "./zip";
 
 /** MIME type of .xlsx files, for Blob downloads and HTTP responses. */
@@ -611,23 +612,32 @@ function buildParts(data: WorkbookInput, options: WriteOptions): ZipInput[] {
 
 /**
  * Creates an .xlsx file. `data` is rows for one sheet (arrays or objects), or
- * `{ "Sheet name": rows }` for several sheets. Entries are stored without
- * compression; use `toXlsxAsync` for smaller files.
+ * `{ "Sheet name": rows }` for several sheets. The file is compressed unless
+ * `compress: false` is set.
  */
 export function toXlsx(data: WorkbookInput, options: WriteOptions = {}): Uint8Array {
-  return writeZip(buildParts(data, options));
+  const parts = buildParts(data, options);
+  if (options.compress !== false) {
+    for (const part of parts) {
+      const deflated = deflateRawSync(part.data);
+      if (deflated.length < part.data.length) part.deflated = deflated;
+    }
+  }
+  return writeZip(parts);
 }
 
 /**
- * Like `toXlsx`, but compresses the file with CompressionStream when the
- * runtime supports "deflate-raw". Falls back to an uncompressed file otherwise.
+ * Like `toXlsx`, but compresses with the runtime's CompressionStream when it
+ * supports "deflate-raw" (faster for large files and slightly smaller), and
+ * with sheetr's own compressor otherwise.
  */
 export async function toXlsxAsync(data: WorkbookInput, options: WriteOptions = {}): Promise<Uint8Array> {
   const parts = buildParts(data, options);
-  for (const part of parts) {
-    const deflated = await deflateRaw(part.data);
-    if (deflated === null) break;
-    if (deflated.length < part.data.length) part.deflated = deflated;
+  if (options.compress !== false) {
+    for (const part of parts) {
+      const deflated = (await deflateRaw(part.data)) ?? deflateRawSync(part.data);
+      if (deflated.length < part.data.length) part.deflated = deflated;
+    }
   }
   return writeZip(parts);
 }

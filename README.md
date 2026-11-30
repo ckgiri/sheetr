@@ -58,7 +58,7 @@ const file = toXlsx([
 - 🌊 **Streaming**: `xlsxStream` writes millions of rows with flat memory use
 - 🌍 **Any text**: Unicode, emoji and Hindi text are kept; characters XML can't hold are removed
 - 🛡️ **Valid files**: sheet names, text and sizes are checked, so Excel never has to repair a file
-- 🗜️ **Compression**: `toXlsxAsync` makes smaller files with the built-in CompressionStream
+- 🗜️ **Compressed files**: every file is compressed, synchronously too, with a built-in compressor; a 50,000-row sheet is about 1.7 MB
 - 📦 **Zero dependencies**: its own small ZIP writer and reader, with TypeScript types included
 
 ## Installation
@@ -254,8 +254,8 @@ Every row has the same length. Gaps are filled with `null`. In a merged range, o
 
 | Function | Returns | What it does |
 |---|---|---|
-| `toXlsx(data, options?)` | `Uint8Array` | Creates an .xlsx file. Fast and synchronous; the file is not compressed |
-| `toXlsxAsync(data, options?)` | `Promise<Uint8Array>` | Same, but compressed. Large sheets are often several times smaller |
+| `toXlsx(data, options?)` | `Uint8Array` | Creates a compressed .xlsx file, synchronously |
+| `toXlsxAsync(data, options?)` | `Promise<Uint8Array>` | Same file, compressed with the runtime's CompressionStream when available, which is faster for large sheets |
 | `xlsxStream(rows, options?)` | `ReadableStream<Uint8Array>` | Writes a one-sheet file row by row, for very large files |
 | `readXlsx(file, options?)` | `Promise<Workbook>` | Reads an .xlsx file: `{ sheets: [{ name, rows, merges, links }] }` |
 | `toObjects(rows)` | `object[]` | Turns rows into objects, using the first row as keys |
@@ -281,7 +281,7 @@ For `toXlsx` and `toXlsxAsync`:
 | `merge` | none | Ranges to merge, such as `["A1:C1"]` |
 | `autoFilter` | `false` | `true` adds filter buttons to the header row; a range such as `"A1:D20"` sets the area |
 | `utc` | `false` | Write dates using UTC time instead of local time |
-| `compress` | `true` | `xlsxStream` only: compress when the runtime supports it |
+| `compress` | `true` | Compress the file. `false` writes faster, but the file is several times larger. `xlsxStream` compresses only when the runtime supports `CompressionStream("deflate-raw")` |
 
 `sheetName` and `utc` apply to the whole workbook. The other options can also be set per sheet with `{ rows, ...options }`.
 
@@ -301,7 +301,7 @@ For `readXlsx`:
 - **Indian grouping**: the `"inr"` preset shows 12,34,567.50 on any computer, whatever its regional settings, from ₹0 up to ₹99,99,99,999.99. From ₹100 crore up, the digits above the crores are not grouped (₹12345,67,89,012.00), and negative amounts of ₹1 lakh or more follow the computer's own grouping (-₹1,234,567.50 on a computer set to the US). Excel allows only two conditions in a number format, so one format can't cover every range.
 - **Format codes**: custom formats are checked for closed quotes and brackets and at most four sections, then passed to Excel as they are.
 - **Not supported**: charts, images, pivot tables, comments, conditional formatting, data validation, rich text inside a cell, reading styles back, password-protected files, the old .xls format and files over 4 GB (ZIP64).
-- **Runtimes**: Node.js 18 or newer and current browsers. It uses only standard web APIs, so other modern runtimes should work too. `readXlsx` uses `DecompressionStream` when it can and a built-in decoder otherwise. `toXlsxAsync` writes an uncompressed file if the runtime has no `CompressionStream("deflate-raw")`.
+- **Runtimes**: Node.js 18 or newer and current browsers. It uses only standard web APIs, so other modern runtimes should work too. `readXlsx` uses `DecompressionStream` when it can and a built-in decoder otherwise. `toXlsx` uses sheetr's own compressor; `toXlsxAsync` uses `CompressionStream("deflate-raw")` when the runtime has it and sheetr's compressor otherwise.
 
 ## Contributing
 
