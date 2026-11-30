@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1
+
+No changes to how the library behaves; upgrading is safe.
+
+- A live demo you can try in the browser: https://ckgiri.github.io/sheetr/, linked from the README.
+
 ## 1.2.0
 
 Smaller files from `toXlsx`. Existing code keeps working; files are now compressed by default.
