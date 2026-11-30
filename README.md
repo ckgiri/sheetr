@@ -16,6 +16,9 @@
 <p>
   <a href="#installation">Installation</a> ·
   <a href="#quick-start">Quick start</a> ·
+  <a href="#styles-and-number-formats">Styles</a> ·
+  <a href="#merged-cells-filters-and-links">Merges, filters, links</a> ·
+  <a href="#large-files">Large files</a> ·
   <a href="#reading-files">Reading files</a> ·
   <a href="#api">API</a> ·
   <a href="#options">Options</a> ·
@@ -49,6 +52,10 @@ const file = toXlsx([
 - 📅 **Real dates**: `Date` values become Excel dates, and come back as `Date` objects
 - 🧮 **Formulas**: write `{ formula: "SUM(A1:A3)" }`; reading returns the last calculated value
 - 🎨 **Tidy output**: bold header, frozen first row and column widths that fit the content
+- 🖌️ **Cell styles**: bold, italic, colors, fills, borders, fonts, alignment and wrapping, per cell, per column or for the header
+- 💰 **Number formats**: any Excel format code, plus presets such as `"percent"`, `"date"` and `"inr"` (₹ with Indian grouping)
+- 🔗 **Merges, filters and links**: merge ranges, add filter buttons to the header, and link cells to web pages or email
+- 🌊 **Streaming**: `xlsxStream` writes millions of rows with flat memory use
 - 🌍 **Any text**: Unicode, emoji and Hindi text are kept; characters XML can't hold are removed
 - 🛡️ **Valid files**: sheet names, text and sizes are checked, so Excel never has to repair a file
 - 🗜️ **Compression**: `toXlsxAsync` makes smaller files with the built-in CompressionStream
@@ -105,6 +112,107 @@ const file = toXlsx({
 
 Array rows are written as they are. Object rows get a header row made from their keys, in the order they first appear.
 
+Each sheet can have its own options: give `{ rows, ...options }` instead of plain rows. Options passed to `toXlsx` apply to every sheet, and a sheet's own options win.
+
+```js
+const file = toXlsx({
+  Sales: { rows: sales, autoFilter: true, columnFormats: { amount: "inr" } },
+  Notes: notes,
+}, { freezeHeader: true });
+```
+
+## Styles and number formats
+
+Any cell can be `{ value, style }`. Plain values still work everywhere.
+
+```js
+const file = toXlsx([
+  { item: "Pen", price: 20, share: 0.125, ordered: new Date(2024, 4, 2) },
+  { item: "Book", price: 1234567.5, share: 0.875, ordered: new Date(2024, 4, 3) },
+  { item: { value: "Total", style: { bold: true } },
+    price: { formula: "SUM(B2:B3)", style: { bold: true, border: { top: true } } } },
+], {
+  headerStyle: { fill: "#1a7f37", color: "#ffffff" },
+  columnFormats: { price: "inr", share: "percent", ordered: "dd-mm-yyyy" },
+});
+// price shows as ₹12,34,567.50, share as 88%, ordered as 03-05-2024
+```
+
+| Style | Example | What it does |
+|---|---|---|
+| `bold`, `italic`, `underline`, `strike` | `bold: true` | Font emphasis |
+| `color` | `color: "#1a7f37"` | Text color (`#rgb` or `#rrggbb`) |
+| `fill` | `fill: "#fff3cd"` | Background color |
+| `fontSize` | `fontSize: 14` | Font size in points (default 11) |
+| `font` | `font: "Arial"` | Font name (default Calibri) |
+| `align` | `align: "center"` | `"left"`, `"center"` or `"right"` |
+| `valign` | `valign: "top"` | `"top"`, `"middle"` or `"bottom"` |
+| `wrap` | `wrap: true` | Wrap long text onto several lines |
+| `border` | `border: true` | `true` (thin), `"thin"`, `"medium"`, `"thick"`, or sides: `{ bottom: "thick", color: "#888" }` |
+| `numFmt` | `numFmt: "#,##0.00"` | A number format preset or an Excel format code |
+
+Each font, fill, border and format is written to the file once, however many cells use it. A cell with only a style, such as `{ style: { fill: "#eee" } }`, is written as a styled empty cell. A bad style (such as `color: "green"`) throws a `TypeError`.
+
+Styles add up: a column style (`columnStyles`, `columnFormats`) is the base, and a cell's own style overrides it. The header row gets `headerStyle` on top of bold; set `bold: false` in it to turn bold off. Column settings take an array by position (`[null, "inr"]`) or an object keyed by the text in the first row (`{ price: "inr" }`). They skip the header row. When a title sits above the header row, use the array form.
+
+**Number format presets**
+
+| Preset | Format | 1234567.5 shows as |
+|---|---|---|
+| `"integer"` | `#,##0` | 1,234,568 |
+| `"decimal"` | `#,##0.00` | 1,234,567.50 |
+| `"percent"` | `0%` | 0.256 shows as 26% |
+| `"date"` | `yyyy-mm-dd` | a date shows as 2024-05-06 |
+| `"datetime"` | `yyyy-mm-dd hh:mm:ss` | a date shows as 2024-05-06 13:45:10 |
+| `"inr"` | ₹ with Indian grouping | ₹12,34,567.50 |
+| `"usd"` | `"$"#,##0.00` | $1,234,567.50 |
+| `"eur"` | `"€"#,##0.00` | €1,234,567.50 |
+
+Any other string is used as an Excel format code, such as `"0.000"`, `"dd-mm-yyyy"` or `"#,##0.00;[Red]-#,##0.00"`. Dates without a format keep the `yyyy-mm-dd` and `yyyy-mm-dd hh:mm:ss` formats.
+
+## Merged cells, filters and links
+
+```js
+const file = toXlsx([
+  [{ value: "Team contacts", style: { bold: true, align: "center" } }],
+  ["Name", "Email", "Profile"],
+  ["Asha", { value: "Mail Asha", link: "mailto:asha@example.com" }, { value: "Profile", link: "https://example.com/asha" }],
+  ["Ravi", { value: "Mail Ravi", link: "mailto:ravi@example.com" }, { value: "Profile", link: "https://example.com/ravi" }],
+], {
+  merge: ["A1:C1"],
+  autoFilter: "A2:C4",
+});
+```
+
+- **`merge`** takes ranges such as `"A1:C1"`. Each range must cover two or more cells, and ranges must not overlap; a bad range throws a `RangeError`. Put the value in the top-left cell. A merged title doesn't widen its first column.
+- **`autoFilter: true`** adds filter buttons to the first row, covering all rows below it. Give a range such as `"A2:C4"` to choose the area yourself.
+- **Links**: `{ value, link }` makes a clickable cell. Only `http:`, `https:` and `mailto:` addresses are allowed; anything else (such as `javascript:` or `file:`) throws a `TypeError`. Without a `value`, the cell shows the address. Links are blue and underlined unless the cell's style says otherwise.
+
+## Large files
+
+`xlsxStream(rows, options?)` writes a one-sheet file as a `ReadableStream<Uint8Array>`. It takes any iterable or async iterable of rows, such as a generator reading from a database, and writes each row as it comes, so memory use stays flat even for millions of rows. The file is compressed when the runtime supports `CompressionStream("deflate-raw")`.
+
+```js
+import { createWriteStream } from "node:fs";
+import { Readable } from "node:stream";
+import { xlsxStream } from "sheetr";
+
+async function* rows() {
+  for await (const order of db.orders()) yield { id: order.id, total: order.total, placed: order.placedAt };
+}
+
+Readable.fromWeb(xlsxStream(rows(), { columnFormats: { total: "inr" } })).pipe(createWriteStream("orders.xlsx"));
+```
+
+In the browser, or in a server that works with web streams, return it directly: `new Response(xlsxStream(rows()), { headers: { "Content-Type": XLSX_MIME_TYPE } })`.
+
+It takes the same options as `toXlsx`, with a few differences:
+
+- With object rows, the columns are the keys of the first row.
+- Text is written inline instead of as shared strings, so files with much repeated text are larger than with `toXlsx`.
+- Automatic column widths are based on the first 100 rows.
+- Bad options throw at once; a bad value in a row (such as a `javascript:` link) errors the stream.
+
 ## Reading files
 
 `readXlsx` takes a `Uint8Array` (a Node.js `Buffer` works too) or an `ArrayBuffer`, and returns every sheet.
@@ -117,6 +225,8 @@ const book = await readXlsx(readFileSync("users.xlsx"));
 
 book.sheets[0].name;            // "Sheet1"
 book.sheets[0].rows;            // [["name", "email", "active"], ["Asha", "asha@example.com", true], ...]
+book.sheets[0].merges;          // merged ranges, such as ["A1:C1"]
+book.sheets[0].links;           // hyperlinks, such as [{ ref: "B2", url: "https://example.com/" }]
 toObjects(book.sheets[0].rows); // [{ name: "Asha", email: "asha@example.com", active: true }, ...]
 ```
 
@@ -138,7 +248,7 @@ What you get back:
 | Error such as `#DIV/0!` | the error text as a `string` |
 | Empty | `null` |
 
-Every row has the same length. Gaps are filled with `null`.
+Every row has the same length. Gaps are filled with `null`. In a merged range, only the top-left cell usually has a value. Links to a place in the workbook come back as `#Sheet2!A1`.
 
 ## API
 
@@ -146,11 +256,12 @@ Every row has the same length. Gaps are filled with `null`.
 |---|---|---|
 | `toXlsx(data, options?)` | `Uint8Array` | Creates an .xlsx file. Fast and synchronous; the file is not compressed |
 | `toXlsxAsync(data, options?)` | `Promise<Uint8Array>` | Same, but compressed. Large sheets are often several times smaller |
-| `readXlsx(file, options?)` | `Promise<Workbook>` | Reads an .xlsx file: `{ sheets: [{ name, rows }] }` |
+| `xlsxStream(rows, options?)` | `ReadableStream<Uint8Array>` | Writes a one-sheet file row by row, for very large files |
+| `readXlsx(file, options?)` | `Promise<Workbook>` | Reads an .xlsx file: `{ sheets: [{ name, rows, merges, links }] }` |
 | `toObjects(rows)` | `object[]` | Turns rows into objects, using the first row as keys |
 | `XLSX_MIME_TYPE` | `string` | The .xlsx MIME type, for Blobs and HTTP responses |
 
-`data` is an array of rows for one sheet, or `{ "Sheet name": rows }` for several. A row is an array of cells or an object. A cell can be a `string`, `number`, `boolean`, `Date`, `null`, `undefined` or `{ formula, value? }`.
+`data` is an array of rows for one sheet, or `{ "Sheet name": rows }` for several, where each sheet can also be `{ rows, ...options }`. A row is an array of cells or an object. A cell can be a `string`, `number`, `boolean`, `Date`, `null`, `undefined`, `{ formula, value?, style? }` or `{ value, style?, link? }`.
 
 `toObjects` names empty header cells `Column1`, `Column2` and so on, adds `_2` to repeated names, and skips rows with no values.
 
@@ -161,10 +272,18 @@ For `toXlsx` and `toXlsxAsync`:
 | Option | Default | What it does |
 |---|---|---|
 | `sheetName` | `"Sheet1"` | Sheet name when `data` is a single array of rows |
-| `header` | `true` for object rows, `false` for array rows | Make the first row bold |
+| `header` | `true` for object rows or with `headerStyle`, `false` otherwise | Make the first row bold |
+| `headerStyle` | none | Style for the header row, added on top of bold, such as `{ fill: "#1a7f37", color: "#fff" }` |
 | `freezeHeader` | `false` | Keep the first row visible while scrolling |
 | `columnWidths` | `"auto"` | `"auto"` fits each column to its content (up to 60 characters). An array such as `[20, null, 12]` sets widths in characters; `null` keeps a column automatic |
+| `columnFormats` | none | A number format per column: `{ price: "inr" }` by header text, or `[null, "inr"]` by position |
+| `columnStyles` | none | A style per column, in the same two forms |
+| `merge` | none | Ranges to merge, such as `["A1:C1"]` |
+| `autoFilter` | `false` | `true` adds filter buttons to the header row; a range such as `"A1:D20"` sets the area |
 | `utc` | `false` | Write dates using UTC time instead of local time |
+| `compress` | `true` | `xlsxStream` only: compress when the runtime supports it |
+
+`sheetName` and `utc` apply to the whole workbook. The other options can also be set per sheet with `{ rows, ...options }`.
 
 For `readXlsx`:
 
@@ -179,7 +298,9 @@ For `readXlsx`:
 - **Text**: cells hold at most 32,767 characters, so longer text is cut. Control characters that XML 1.0 forbids are removed. Tabs and line breaks are kept.
 - **Sheet names**: they are cut to 31 characters, `[ ] : * ? / \` become `_`, and repeated names get a number, such as `Sales (2)`.
 - **Limits**: up to 1,048,576 rows and 16,384 columns per sheet, as in Excel. Non-finite numbers (`NaN`, `Infinity`) are written as text. Empty rows and columns at the end of a sheet are not kept when reading.
-- **Not supported**: charts, images, pivot tables, comments, merged cells, cell colors and borders, number formats other than dates, password-protected files, the old .xls format and files over 4 GB (ZIP64).
+- **Indian grouping**: the `"inr"` preset shows 12,34,567.50 on any computer, whatever its regional settings, from ₹0 up to ₹99,99,99,999.99. From ₹100 crore up, the digits above the crores are not grouped (₹12345,67,89,012.00), and negative amounts of ₹1 lakh or more follow the computer's own grouping (-₹1,234,567.50 on a computer set to the US). Excel allows only two conditions in a number format, so one format can't cover every range.
+- **Format codes**: custom formats are checked for closed quotes and brackets and at most four sections, then passed to Excel as they are.
+- **Not supported**: charts, images, pivot tables, comments, conditional formatting, data validation, rich text inside a cell, reading styles back, password-protected files, the old .xls format and files over 4 GB (ZIP64).
 - **Runtimes**: Node.js 18 or newer and current browsers. It uses only standard web APIs, so other modern runtimes should work too. `readXlsx` uses `DecompressionStream` when it can and a built-in decoder otherwise. `toXlsxAsync` writes an uncompressed file if the runtime has no `CompressionStream("deflate-raw")`.
 
 ## Contributing

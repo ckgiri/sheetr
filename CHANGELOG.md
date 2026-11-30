@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.0
+
+Styles, number formats, merged cells, filters, links and a streaming writer. Existing code keeps working: plain values and options behave as before.
+
+- Cell styles: a cell can be `{ value, style }` with `bold`, `italic`, `underline`, `strike`, `color`, `fill`, `fontSize`, `font`, `align`, `valign`, `wrap`, `border` (all sides, per side, with color) and `numFmt`. Each font, fill, border and cell format is written to styles.xml once.
+- `headerStyle` styles the header row, and `columnStyles` styles whole columns, by position or by header text.
+- Number formats: any Excel format code, or a preset: `"integer"`, `"decimal"`, `"percent"`, `"date"`, `"datetime"`, `"inr"` (₹ with Indian grouping on any computer), `"usd"` and `"eur"`. `columnFormats` sets a format per column.
+- `merge: ["A1:C1"]` merges ranges. Invalid and overlapping ranges throw.
+- `autoFilter: true` (or a range) adds filter buttons to the header row.
+- Links: `{ value, link }` makes a clickable cell. Only http, https and mailto addresses are allowed.
+- Several sheets can each have their own options: `{ "Sales": { rows, merge, columnFormats } }`.
+- `xlsxStream(rows, options?)` writes a one-sheet file as a `ReadableStream`, row by row, from any iterable or async iterable. Memory stays flat for millions of rows, and the file is compressed when the runtime supports it.
+- `readXlsx` also returns each sheet's merged ranges (`merges`) and hyperlinks (`links`).
+- Automatic column widths allow for number formats, and a merged title no longer widens its first column.
+
 ## 1.0.1
 
 No changes to how the library behaves; upgrading is safe.

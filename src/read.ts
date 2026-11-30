@@ -1,7 +1,7 @@
 // Reads .xlsx files with a small linear-time XML scanner.
 
 import { isDateFormat, serialToDate } from "./dates";
-import type { ReadOptions, ReadValue, Sheet, Workbook } from "./types";
+import type { ReadOptions, ReadValue, Sheet, SheetLink, Workbook } from "./types";
 import { decodeXml, elementRe, getAttr, richText, startTagRe, unescapeCellText } from "./xml";
 import { readZipDirectory, readZipEntry, type ZipEntry } from "./zip";
 
@@ -14,6 +14,8 @@ const NUMFMT_TAG = startTagRe("numFmt");
 const XF_TAG = startTagRe("xf");
 const SI_EL = elementRe("si");
 const CELL_XFS_EL = elementRe("cellXfs");
+const MERGE_TAG = startTagRe("mergeCell");
+const LINK_TAG = startTagRe("hyperlink");
 const V_EL = /<(?:[\w.-]+:)?v\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:[\w.-]+:)?v>)/;
 const IS_EL = /<(?:[\w.-]+:)?is\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:[\w.-]+:)?is>)/;
 const SHEET_DATA = /<(?:[\w.-]+:)?sheetData\b/;
@@ -52,7 +54,9 @@ function dirOf(path: string): string {
 
 interface Rel {
   type: string;
+  /** A path inside the file, or the address itself for an external target. */
   target: string;
+  external: boolean;
 }
 
 function parseRels(xml: string | null, baseDir: string): Map<string, Rel> {
@@ -64,8 +68,9 @@ function parseRels(xml: string | null, baseDir: string): Map<string, Rel> {
     const attrs = m[1] ?? "";
     const id = getAttr(attrs, "Id");
     const target = getAttr(attrs, "Target");
-    if (!id || target === undefined || getAttr(attrs, "TargetMode") === "External") continue;
-    rels.set(id, { type: getAttr(attrs, "Type") ?? "", target: resolvePath(baseDir, target) });
+    if (!id || target === undefined) continue;
+    const external = getAttr(attrs, "TargetMode") === "External";
+    rels.set(id, { type: getAttr(attrs, "Type") ?? "", target: external ? target : resolvePath(baseDir, target), external });
   }
   return rels;
 }
@@ -242,6 +247,36 @@ function parseSheet(xml: string, ctx: SheetContext): ReadValue[][] {
   return rows;
 }
 
+/** Merged ranges, found after the cell data. */
+function parseMerges(xml: string, from: number): string[] {
+  const merges: string[] = [];
+  MERGE_TAG.lastIndex = from;
+  let m: RegExpExecArray | null;
+  while ((m = MERGE_TAG.exec(xml)) !== null) {
+    const ref = getAttr(m[1] ?? "", "ref");
+    if (ref) merges.push(ref);
+  }
+  return merges;
+}
+
+/** Hyperlinks, found after the cell data. External addresses come from the sheet's relationships. */
+function parseLinks(xml: string, from: number, rels: Map<string, Rel>): SheetLink[] {
+  const links: SheetLink[] = [];
+  LINK_TAG.lastIndex = from;
+  let m: RegExpExecArray | null;
+  while ((m = LINK_TAG.exec(xml)) !== null) {
+    const attrs = m[1] ?? "";
+    const ref = getAttr(attrs, "ref");
+    if (!ref) continue;
+    const id = getAttr(attrs, REL_ID);
+    const rel = id ? rels.get(id) : undefined;
+    const location = getAttr(attrs, "location");
+    if (rel?.external) links.push({ ref, url: location ? `${rel.target}#${location}` : rel.target });
+    else if (location) links.push({ ref, url: `#${location}` });
+  }
+  return links;
+}
+
 /**
  * Reads an .xlsx file. Returns every sheet with its rows; empty cells are
  * null, dates become Date objects and formulas return their cached value.
@@ -258,7 +293,7 @@ export async function readXlsx(data: Uint8Array | ArrayBuffer, options: ReadOpti
   const rootRels = parseRels(await read("_rels/.rels"), "");
   let workbookPath = "xl/workbook.xml";
   for (const rel of rootRels.values()) {
-    if (rel.type.endsWith("/officeDocument")) workbookPath = rel.target;
+    if (rel.type.endsWith("/officeDocument") && !rel.external) workbookPath = rel.target;
   }
   const workbookXml = await read(workbookPath);
   if (workbookXml === null) {
@@ -271,6 +306,7 @@ export async function readXlsx(data: Uint8Array | ArrayBuffer, options: ReadOpti
   let stringsPath = `${baseDir}sharedStrings.xml`;
   let stylesPath = `${baseDir}styles.xml`;
   for (const rel of rels.values()) {
+    if (rel.external) continue;
     if (rel.type.endsWith("/sharedStrings")) stringsPath = rel.target;
     else if (rel.type.endsWith("/styles")) stylesPath = rel.target;
   }
@@ -291,8 +327,21 @@ export async function readXlsx(data: Uint8Array | ArrayBuffer, options: ReadOpti
     const name = getAttr(attrs, "name") ?? `Sheet${sheets.length + 1}`;
     const id = getAttr(attrs, REL_ID);
     const rel = id ? rels.get(id) : undefined;
-    const xml = rel ? await read(rel.target) : null;
-    sheets.push({ name, rows: xml ? parseSheet(xml, ctx) : [] });
+    const path = rel && !rel.external ? rel.target : null;
+    const xml = path ? await read(path) : null;
+    if (!xml || !path) {
+      sheets.push({ name, rows: [], merges: [], links: [] });
+      continue;
+    }
+    const after = Math.max(0, xml.lastIndexOf("sheetData>"));
+    const merges = parseMerges(xml, after);
+    let links: SheetLink[] = [];
+    LINK_TAG.lastIndex = after;
+    if (LINK_TAG.test(xml)) {
+      const sheetRels = parseRels(await read(`${dirOf(path)}_rels/${path.slice(dirOf(path).length)}.rels`), dirOf(path));
+      links = parseLinks(xml, after, sheetRels);
+    }
+    sheets.push({ name, rows: parseSheet(xml, ctx), merges, links });
   }
   return { sheets };
 }

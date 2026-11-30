@@ -19,11 +19,11 @@ const CRC_TABLE = /* @__PURE__ */ (() => {
   return t;
 })();
 
-/** CRC-32 (ISO 3309), as used by ZIP. */
-export function crc32(data: Uint8Array): number {
+/** CRC-32 (ISO 3309), as used by ZIP. Pass the previous result as `crc` to continue over more data. */
+export function crc32(data: Uint8Array, crc = 0): number {
   const t = CRC_TABLE;
   const len = data.length;
-  let c = -1;
+  let c = crc ^ -1;
   let i = 0;
   for (; i + 8 <= len; i += 8) {
     c ^= data[i]! | (data[i + 1]! << 8) | (data[i + 2]! << 16) | (data[i + 3]! << 24);
@@ -122,6 +122,117 @@ export function writeZip(entries: readonly ZipInput[]): Uint8Array {
   view.setUint32(p + 12, p - centralStart, true);
   view.setUint32(p + 16, centralStart, true);
   return out;
+}
+
+/**
+ * Writes a ZIP archive piece by piece. Entries of unknown size are followed
+ * by a data descriptor (flag bit 3), so nothing has to be held in memory.
+ */
+export class ZipStreamWriter {
+  private readonly encoder = new TextEncoder();
+  private readonly central: Uint8Array[] = [];
+  private offset = 0;
+  private count = 0;
+
+  private header(name: Uint8Array, flags: number, method: number, crc: number, csize: number, size: number): Uint8Array {
+    const out = new Uint8Array(30 + name.length);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, 0x04034b50, true);
+    view.setUint16(4, 20, true);
+    view.setUint16(6, flags, true);
+    view.setUint16(8, method, true);
+    view.setUint16(10, DOS_TIME, true);
+    view.setUint16(12, DOS_DATE, true);
+    view.setUint32(14, crc, true);
+    view.setUint32(18, csize, true);
+    view.setUint32(22, size, true);
+    view.setUint16(26, name.length, true);
+    out.set(name, 30);
+    return out;
+  }
+
+  private record(name: Uint8Array, flags: number, method: number, crc: number, csize: number, size: number, at: number): void {
+    if (csize > MAX_U32 || size > MAX_U32 || at > MAX_U32 || this.count >= 0xffff) {
+      throw new RangeError("sheetr: the workbook is too large for a ZIP file without ZIP64 (over 4 GB)");
+    }
+    const out = new Uint8Array(46 + name.length);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, 0x02014b50, true);
+    view.setUint16(4, 20, true);
+    view.setUint16(6, 20, true);
+    view.setUint16(8, flags, true);
+    view.setUint16(10, method, true);
+    view.setUint16(12, DOS_TIME, true);
+    view.setUint16(14, DOS_DATE, true);
+    view.setUint32(16, crc, true);
+    view.setUint32(20, csize, true);
+    view.setUint32(24, size, true);
+    view.setUint16(28, name.length, true);
+    view.setUint32(42, at, true);
+    out.set(name, 46);
+    this.central.push(out);
+    this.count++;
+  }
+
+  /** A whole entry whose data is known: header and stored data. */
+  file(name: string, data: Uint8Array): Uint8Array[] {
+    const bytes = this.encoder.encode(name);
+    const crc = crc32(data);
+    const head = this.header(bytes, UTF8_FLAG, 0, crc, data.length, data.length);
+    this.record(bytes, UTF8_FLAG, 0, crc, data.length, data.length, this.offset);
+    this.offset += head.length + data.length;
+    return [head, data];
+  }
+
+  private pending: { name: Uint8Array; method: number; at: number } | null = null;
+
+  /** Starts an entry whose size is not known yet. Send the data next, then call `end`. */
+  begin(name: string, method: 0 | 8): Uint8Array {
+    const bytes = this.encoder.encode(name);
+    const head = this.header(bytes, UTF8_FLAG | 8, method, 0, 0, 0);
+    this.pending = { name: bytes, method, at: this.offset };
+    this.offset += head.length;
+    return head;
+  }
+
+  /** Ends the entry started with `begin` and returns its data descriptor. */
+  end(crc: number, csize: number, size: number): Uint8Array {
+    const p = this.pending;
+    if (!p) throw new Error("sheetr: no ZIP entry is open");
+    this.pending = null;
+    this.record(p.name, UTF8_FLAG | 8, p.method, crc, csize, size, p.at);
+    this.offset += csize;
+    const out = new Uint8Array(16);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, 0x08074b50, true);
+    view.setUint32(4, crc, true);
+    view.setUint32(8, csize, true);
+    view.setUint32(12, size, true);
+    this.offset += 16;
+    return out;
+  }
+
+  /** The central directory and end record. */
+  finish(): Uint8Array {
+    let size = 0;
+    for (const c of this.central) size += c.length;
+    if (this.offset > MAX_U32 || this.offset + size > MAX_U32) {
+      throw new RangeError("sheetr: the workbook is too large for a ZIP file without ZIP64 (over 4 GB)");
+    }
+    const out = new Uint8Array(size + 22);
+    let p = 0;
+    for (const c of this.central) {
+      out.set(c, p);
+      p += c.length;
+    }
+    const view = new DataView(out.buffer);
+    view.setUint32(p, 0x06054b50, true);
+    view.setUint16(p + 8, this.count, true);
+    view.setUint16(p + 10, this.count, true);
+    view.setUint32(p + 12, size, true);
+    view.setUint32(p + 16, this.offset, true);
+    return out;
+  }
 }
 
 interface StreamPair {

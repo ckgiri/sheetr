@@ -34,14 +34,17 @@ npm run build      # builds dist/
 | Path | What's in it |
 |---|---|
 | [src/index.ts](src/index.ts) | The public API |
-| [src/write.ts](src/write.ts) | Builds the workbook, sheets, shared strings and styles |
-| [src/read.ts](src/read.ts) | Reads workbooks: sheets, shared strings, styles and dates |
-| [src/zip.ts](src/zip.ts) | ZIP writer and reader, CRC-32 |
+| [src/write.ts](src/write.ts) | Builds the workbook, sheets, cells, shared strings, merges, filters and links |
+| [src/styles.ts](src/styles.ts) | Cell styles and number formats: builds styles.xml, writing each style once |
+| [src/stream.ts](src/stream.ts) | `xlsxStream`: writes a sheet row by row as a stream |
+| [src/ranges.ts](src/ranges.ts) | Cell references and ranges such as `A1:C3`, and merge checks |
+| [src/read.ts](src/read.ts) | Reads workbooks: sheets, shared strings, styles, dates, merges and links |
+| [src/zip.ts](src/zip.ts) | ZIP writer (whole or streaming) and reader, CRC-32 |
 | [src/inflate.ts](src/inflate.ts) | DEFLATE decoder, used when the runtime has no `DecompressionStream` |
 | [src/xml.ts](src/xml.ts) | XML escaping and entity decoding |
 | [src/dates.ts](src/dates.ts) | Excel date serial numbers |
 | [src/types.ts](src/types.ts) | Types |
-| [test/](test/) | Tests for writing, reading and ZIP |
+| [test/](test/) | Tests for writing, reading, styles, merges, filters, links, streaming and ZIP |
 
 ## Rules that keep sheetr reliable
 
