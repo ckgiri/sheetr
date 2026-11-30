@@ -1,0 +1,39 @@
+name: A file reads wrong
+description: readXlsx can't read a file, or reads values wrong.
+title: "Reads wrong: "
+labels: ["compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: "Thanks! A small sample file makes this much faster to fix. Please remove any private data from it first."
+  - type: textarea
+    id: file
+    attributes:
+      label: The file
+      description: "Attach a small .xlsx file (drag it in, or zip it first) and say which app made it, e.g. Excel 365, Google Sheets export, LibreOffice 24."
+    validations:
+      required: true
+  - type: textarea
+    id: got
+    attributes:
+      label: What readXlsx returned
+      description: The error, or the values that came back.
+      render: js
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: sheetr version
+      placeholder: e.g. 1.0.0
+  - type: input
+    id: runtime
+    attributes:
+      label: Runtime
+      placeholder: e.g. Node 22, Chrome 131, Bun 1.2

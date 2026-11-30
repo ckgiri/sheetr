@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/ckgiri/sheetr/security/advisories/new
+    about: Please report security problems privately, not in public issues.
+  - name: Questions and ideas
+    url: https://github.com/ckgiri/sheetr/discussions
+    about: "Ask how to use sheetr, or share an idea before opening an issue."

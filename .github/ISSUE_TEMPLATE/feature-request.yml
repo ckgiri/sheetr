@@ -1,0 +1,21 @@
+name: Feature request
+description: "An idea for sheetr: an option, a feature, a recipe."
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem first; a proposed solution is welcome too.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "How could sheetr help?"
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Want to build it?
+      options:
+        - label: I'd like to work on this

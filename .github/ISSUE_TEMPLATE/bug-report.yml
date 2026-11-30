@@ -1,0 +1,27 @@
+name: Bug report
+description: Something else doesn't work as documented.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include the input, the output, and the options you used.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: sheetr version
+      placeholder: e.g. 1.0.0
+  - type: input
+    id: runtime
+    attributes:
+      label: Runtime
+      placeholder: e.g. Node 22, Chrome 131, Cloudflare Workers, Bun 1.2
