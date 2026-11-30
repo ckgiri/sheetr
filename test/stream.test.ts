@@ -3,6 +3,16 @@ import { readXlsx, toObjects, xlsxStream, type Row } from "../src/index";
 import { readZipDirectory } from "../src/zip";
 import { part, partNames } from "./helpers";
 
+// Node 18's CompressionStream has no "deflate-raw"; xlsxStream then stores the sheet uncompressed.
+function canDeflateRaw(): boolean {
+  try {
+    new CompressionStream("deflate-raw" as CompressionFormat);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function collect(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let length = 0;
@@ -35,7 +45,7 @@ describe("xlsxStream", () => {
       const file = await collect(xlsxStream(rows, { compress }));
       const sheet = readZipDirectory(file).get("xl/worksheets/sheet1.xml")!;
       expect(sheet.flags & 8).toBe(8);
-      expect(sheet.method).toBe(compress ? 8 : 0);
+      expect(sheet.method).toBe(compress && canDeflateRaw() ? 8 : 0);
       expect(partNames(file)).not.toContain("xl/sharedStrings.xml");
       const book = await readXlsx(file);
       expect(toObjects(book.sheets[0]!.rows)).toEqual(rows);
