@@ -14,6 +14,7 @@
 </p>
 
 <p>
+  <a href="https://ckgiri.github.io/sheetr/"><b>Try it live</b></a> ·
   <a href="#installation">Installation</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#styles-and-number-formats">Styles</a> ·
@@ -28,6 +29,8 @@
 </div>
 
 **sheetr** is a lightweight, zero-dependency library that turns rows and objects into real Excel .xlsx files, and reads .xlsx files back into rows. It runs in Node.js and browsers using only standard web APIs. Dates stay dates, numbers stay numbers, and the files open in Excel without repair prompts.
+
+**[Try it live →](https://ckgiri.github.io/sheetr/)** create a styled Excel file and read your own .xlsx, right in the browser.
 
 ```js
 const file = toXlsx([
