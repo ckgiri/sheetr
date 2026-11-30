@@ -1,0 +1,68 @@
+name: Publish to npm
+
+# Publishes automatically when a push to main carries a version that isn't on npm yet.
+# Bump the version (`npm version patch`), push, and this workflow checks, builds, publishes,
+# then tags the commit and creates a GitHub release with the changelog notes.
+# Uses npm Trusted Publishing (OIDC): no npm token is stored in GitHub.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # to create the tag and GitHub release
+  id-token: write # lets npm verify this workflow and add provenance
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          # No registry-url: it writes a placeholder token that npm would try instead of OIDC.
+
+      # Trusted Publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@latest && npm --version
+
+      - name: Is this version already on npm?
+        id: check
+        run: |
+          name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if npm view "$name@$version" version > /dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$name@$version is already on npm, nothing to publish."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Publishing $name@$version."
+          fi
+
+      - if: steps.check.outputs.publish == 'true'
+        run: npm ci
+
+      # prepublishOnly runs the type check, tests and build first.
+      - if: steps.check.outputs.publish == 'true'
+        run: npm publish
+
+      - name: Tag and create a GitHub release
+        if: steps.check.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          # Release notes: this version's section of CHANGELOG.md.
+          awk -v v="## $VERSION" '$0 == v {found=1; next} found && /^## / {exit} found {print}' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "See CHANGELOG.md." > notes.md
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "Release v$VERSION already exists."
+          else
+            gh release create "v$VERSION" --title "v$VERSION" --notes-file notes.md --target "$GITHUB_SHA"
+          fi

@@ -1,6 +1,6 @@
 {
   "name": "sheetr",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Create and read Excel .xlsx files in Node.js and browsers, with zero dependencies.",
   "keywords": [
     "excel",
@@ -58,7 +58,10 @@
     "build": "tsup",
     "test": "vitest run",
     "typecheck": "tsc -p .",
-    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+    "prepublishOnly": "npm run typecheck && npm test && npm run build",
+    "release": "npm version patch && git push --follow-tags",
+    "release:minor": "npm version minor && git push --follow-tags",
+    "release:major": "npm version major && git push --follow-tags"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",

@@ -34,6 +34,13 @@ const file = toXlsx([
 // → Uint8Array with a bold header row: name | age | joined
 ```
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ckgiri/sheetr/main/docs/sheetr-preview-dark.png">
+    <img src="https://raw.githubusercontent.com/ckgiri/sheetr/main/docs/sheetr-preview.png" alt="Code that passes four invoice rows to toXlsx() and saves invoices.xlsx, next to the resulting sheet read back with readXlsx(): a bold header row, Indian-format amounts, TRUE/FALSE values, dates and Hindi text." width="100%">
+  </picture>
+</p>
+
 ## ✨ Features
 
 - 📝 **Write .xlsx**: from arrays of rows or arrays of objects, in one call
